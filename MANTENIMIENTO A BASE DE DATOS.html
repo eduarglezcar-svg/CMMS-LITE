@@ -1,0 +1,1616 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>CMMS Lite — Órdenes, Máquinas, KPIs</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --scrollbar-bg: #e5e7eb;
+            --scrollbar-thumb: #94a3b8;
+        }
+        * {
+            scrollbar-width: thin;
+            scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-bg);
+        }
+        *::-webkit-scrollbar {
+            width: 10px;
+            height: 10px;
+        }
+        *::-webkit-scrollbar-track {
+            background: var(--scrollbar-bg);
+        }
+        *::-webkit-scrollbar-thumb {
+            background-color: var(--scrollbar-thumb);
+            border-radius: 6px;
+            border: 2px solid var(--scrollbar-bg);
+        }
+        .password-toggle {
+            cursor: pointer;
+            position: absolute;
+            right: 10px;
+            top: 50%;
+            transform: translateY(-50%);
+        }
+        .error-message {
+            color: #e53e3e;
+            font-size: 0.875rem;
+            margin-top: 0.25rem;
+            display: none;
+        }
+        .microsoft-btn {
+            background-color: #2F2F2F;
+            color: white;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            padding: 10px 15px;
+            border-radius: 4px;
+            cursor: pointer;
+            border: none;
+            font-weight: 600;
+            width: 100%;
+        }
+        .microsoft-btn:hover {
+            background-color: #505050;
+        }
+        .microsoft-icon {
+            width: 21px;
+            height: 21px;
+        }
+        .login-container {
+            min-height: 80vh;
+            display: grid;
+            place-items: center;
+        }
+        .login-box {
+            background-color: white;
+            border-radius: 1rem;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
+            width: 100%;
+            max-width: 400px;
+            padding: 2rem;
+        }
+        .divider {
+            display: flex;
+            align-items: center;
+            margin: 1.5rem 0;
+        }
+        .divider::before, .divider::after {
+            content: '';
+            flex: 1;
+            border-top: 1px solid #e5e7eb;
+        }
+        .divider-text {
+            padding: 0 1rem;
+            color: #6b7280;
+            font-size: 0.875rem;
+        }
+        .debug-panel {
+            background-color: #f8f9fa;
+            border-top: 1px solid #dee2e6;
+            padding: 10px;
+            position: fixed;
+            bottom: 0;
+            width: 100%;
+            z-index: 1000;
+            display: none;
+        }
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.5);
+            z-index: 1000;
+            justify-content: center;
+            align-items: center;
+        }
+        .modal-content {
+            background-color: white;
+            padding: 20px;
+            border-radius: 8px;
+            width: 90%;
+            max-width: 500px;
+            max-height: 80vh;
+            overflow-y: auto;
+        }
+        .time-inputs {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-800">
+    <div class="min-h-screen flex">
+        <!-- Sidebar -->
+        <aside class="w-72 bg-slate-900 text-white p-6 hidden" id="sidebar">
+            <div class="mb-8">
+                <h1 class="text-2xl font-bold">🔧 CMMS Lite</h1>
+                <p class="text-slate-300 text-sm">Órdenes • Máquinas • KPIs</p>
+            </div>
+            <nav class="space-y-2">
+                <button class="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-800" onclick="go('orders')">📋 Órdenes</button>
+                <button class="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-800" onclick="go('machines')">🏭 Máquinas</button>
+                <button class="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-800" onclick="go('kpis')">📈 KPI</button>
+                <button id="adminUsersBtn" class="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-800 hidden" onclick="go('users')">👥 Usuarios</button>
+                <button class="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-800" onclick="go('microsoft')">🔐 Microsoft</button>
+                <button class="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-800" onclick="logout()">🚪 Cerrar sesión</button>
+            </nav>
+            <div class="mt-8 text-xs text-slate-400">
+                <button class="text-slate-400 hover:text-slate-300 underline" onclick="showDebugPanel()">Herramientas de depuración</button>
+            </div>
+        </aside>
+
+        <!-- Main -->
+        <main class="flex-1 p-6">
+            <!-- Login -->
+            <section id="login" class="login-container">
+                <div class="login-box">
+                    <h2 class="text-2xl font-bold text-center mb-6">🔧 Acceso — CMMS Lite</h2>
+                    
+                    <!-- Login tradicional -->
+                    <div id="traditionalLogin">
+                        <form onsubmit="event.preventDefault(); traditionalLogin();" class="space-y-4">
+                            <div>
+                                <label class="block text-sm font-semibold">Usuario</label>
+                                <input id="loginUser" class="w-full border rounded-lg p-2" required />
+                                <div id="userError" class="error-message"></div>
+                            </div>
+                            <div class="relative">
+                                <label class="block text-sm font-semibold">Contraseña</label>
+                                <input id="loginPassword" type="password" class="w-full border rounded-lg p-2 pr-10" required />
+                                <span class="password-toggle" onclick="togglePassword('loginPassword')">👁️</span>
+                                <div id="passwordError" class="error-message"></div>
+                            </div>
+                            <button class="w-full bg-blue-600 text-white py-2 rounded-lg hover:bg-blue-700">Ingresar</button>
+                        </form>
+                        
+                        <div class="divider">
+                            <span class="divider-text">o</span>
+                        </div>
+                    </div>
+                    
+                    <!-- Login con Microsoft -->
+                    <div class="text-center">
+                        <button id="microsoftLoginBtn" class="microsoft-btn py-3" onclick="loginWithMicrosoft()">
+                            <svg class="microsoft-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 23 23">
+                                <path fill="#f3f3f3" d="M0 0h23v23H0z"/><path fill="#f1511b" d="M1 1h10v10H1z"/><path fill="#80cc28" d="M12 1h10v10H12z"/><path fill="#00adef" d="M1 12h10v10H1z"/><path fill="#fbca00" d="M12 12h10v10H12z"/>
+                            </svg>
+                            Iniciar sesión con Microsoft
+                        </button>
+                    </div>
+                    
+                    <p class="text-center mt-4 text-sm text-slate-600">
+                        Usuario demo: <strong>admin</strong> / Contraseña: <strong>admin123</strong>
+                    </p>
+                    <div class="mt-6 p-3 bg-yellow-100 rounded-lg text-yellow-800 text-sm">
+                        <p class="font-semibold">¿Problemas para acceder?</p>
+                        <button class="text-blue-600 underline mt-1" onclick="resetApplication()">Restablecer aplicación</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Sección de Microsoft -->
+            <section id="microsoft" class="hidden">
+                <div class="flex items-center justify-between mb-4">
+                    <h2 class="text-2xl font-bold">🔐 Integración con Microsoft</h2>
+                </div>
+                
+                <div class="bg-white rounded-xl shadow p-6">
+                    <div class="mb-6">
+                        <h3 class="text-lg font-semibold mb-2">Autenticación con Microsoft</h3>
+                        <p class="text-slate-600 mb-4">Conecta con tu cuenta de Microsoft para autenticarte en la aplicación.</p>
+                        
+                        <div id="microsoftStatus" class="p-3 bg-slate-100 rounded-lg mb-4">
+                            <p>Estado: No autenticado</p>
+                        </div>
+                        
+                        <div class="flex flex-wrap gap-2">
+                            <button id="connectMicrosoftBtn" class="microsoft-btn px-4 py-2" onclick="loginWithMicrosoft()">
+                                <svg class="microsoft-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 23 23">
+                                    <path fill="#f3f3f3" d="M0 0h23v23H0z"/><path fill="#f1511b" d="M1 1h10v10H1z"/><path fill="#80cc28" d="M12 1h10v10H12z"/><path fill="#00adef" d="M1 12h10v10H1z"/><path fill="#fbca00" d="M12 12h10v10H12z"/>
+                                </svg>
+                                Autenticar con Microsoft
+                            </button>
+                            <button id="disconnectMicrosoftBtn" class="bg-red-600 text-white px-4 py-2 rounded-lg hover:bg-red-700 hidden" onclick="logoutMicrosoft()">
+                                Cerrar sesión Microsoft
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <div class="border-t pt-4">
+                        <h3 class="text-lg font-semibold mb-2">Información de autenticación</h3>
+                        <div id="microsoftInfo" class="text-sm text-slate-600">
+                            <p>Usuario: No autenticado</p>
+                            <p>Email: No disponible</p>
+                            <p>Autenticado el: Nunca</p>
+                        </div>
+                    </div>
+
+                    <div class="border-t pt-4 mt-4">
+                        <h3 class="text-lg font-semibold mb-2">Configuración</h3>
+                        <p class="text-slate-600 mb-4">Para configurar la autenticación con Microsoft, necesitas registrar tu aplicación en Azure AD.</p>
+                        
+                        <div class="bg-blue-50 p-4 rounded-lg">
+                            <h4 class="font-semibold mb-2">Pasos para configurar:</h4>
+                            <ol class="list-decimal pl-5 space-y-2">
+                                <li>Ve a <a href="https://portal.azure.com/" class="text-blue-600 underline" target="_blank">Azure Portal</a></li>
+                                <li>Registra una nueva aplicación en Azure Active Directory</li>
+                                <li>Configura los redirect URIs: <code id="redirectUri" class="bg-gray-200 p-1 rounded">${window.location.origin}</code></li>
+                                <li>Habilita los permisos necesarios</li>
+                                <li>Reemplaza el Client ID en la configuración de MSAL</li>
+                            </ol>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Órdenes -->
+            <section id="orders" class="hidden">
+                <div class="flex items-center justify-between mb-4">
+                    <h2 class="text-2xl font-bold">📋 Órdenes de Mantenimiento</h2>
+                    <div class="space-x-2">
+                        <button class="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700" onclick="openOrderModal()">+ Nueva Orden</button>
+                    </div>
+                </div>
+                <!-- Filtros -->
+                <div class="flex flex-wrap gap-2 mb-4">
+                    <select id="filterStatus" class="border rounded-lg p-2" onchange="renderOrders()">
+                        <option value="Todos">Estado: Todos</option>
+                        <option>Pendiente</option>
+                        <option>En Proceso</option>
+                        <option>Finalizada</option>
+                    </select>
+                    <select id="filterType" class="border rounded-lg p-2" onchange="renderOrders()">
+                        <option value="Todos">Tipo: Todos</option>
+                        <option>Preventivo</option>
+                        <option>Correctivo</option>
+                        <option>Predictivo</option>
+                    </select>
+                    <select id="filterMachine" class="border rounded-lg p-2" onchange="renderOrders()">
+                        <option value="Todos">Máquina: Todas</option>
+                    </select>
+                    <input id="filterSearch" placeholder="Buscar descripción/técnico..." class="border rounded-lg p-2 flex-1 min-w-[220px]" oninput="renderOrders()" />
+                </div>
+                <div class="bg-white rounded-xl shadow overflow-hidden">
+                    <div class="overflow-x-auto">
+                        <table class="min-w-full">
+                            <thead class="bg-slate-100 text-sm">
+                                <tr>
+                                    <th class="text-left px-4 py-2">#</th>
+                                    <th class="text-left px-4 py-2">Fecha Creación</th>
+                                    <th class="text-left px-4 py-2">Fecha Finalización</th>
+                                    <th class="text-left px-4 py-2">Máquina</th>
+                                    <th class="text-left px-4 py-2">Técnico</th>
+                                    <th class="text-left px-4 py-2">Estado</th>
+                                    <th class="text-left px-4 py-2">Días/Horas</th>
+                                    <th class="text-left px-4 py-2">Acciones</th>
+                                </tr>
+                            </thead>
+                        </table>
+                    </div>
+                    <div class="overflow-auto max-h-[60vh]">
+                        <table class="min-w-full">
+                            <tbody id="ordersTbody" class="divide-y"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Máquinas -->
+            <section id="machines" class="hidden">
+                <div class="flex items-center justify-between mb-4">
+                    <h2 class="text-2xl font-bold">🏭 Máquinas</h2>
+                    <button class="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700" onclick="openMachineModal()">+ Nueva Máquina</button>
+                </div>
+                <div class="bg-white rounded-xl shadow overflow-hidden">
+                    <div class="overflow-x-auto">
+                        <table class="min-w-full">
+                            <thead class="bg-slate-100 text-sm">
+                                <tr>
+                                    <th class="text-left px-4 py-2">ID</th>
+                                    <th class="text-left px-4 py-2">Nombre</th>
+                                    <th class="text-left px-4 py-2">Modelo</th>
+                                    <th class="text-left px-4 py-2">Ubicación</th>
+                                    <th class="text-left px-4 py-2">Órdenes</th>
+                                    <th class="text-left px-4 py-2">Acciones</th>
+                                </tr>
+                            </thead>
+                        </table>
+                    </div>
+                    <div class="overflow-auto max-h-[60vh]">
+                        <table class="min-w-full">
+                            <tbody id="machinesTbody" class="divide-y"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- KPI -->
+            <section id="kpis" class="hidden">
+                <h2 class="text-2xl font-bold mb-4">📈 Indicadores de Mantenimiento</h2>
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <div class="bg-white rounded-xl shadow p-4">
+                        <h3 class="font-semibold mb-2">Fallas por tipo</h3>
+                        <canvas id="chartByType" height="180"></canvas>
+                    </div>
+                    <div class="bg-white rounded-xl shadow p-4">
+                        <h3 class="font-semibold mb-2">Órdenes por técnico</h3>
+                        <canvas id="chartByTech" height="180"></canvas>
+                    </div>
+                    <div class="bg-white rounded-xl shadow p-4">
+                        <h3 class="font-semibold mb-2">⏱️ MTTR promedio (hrs)</h3>
+                        <div class="text-3xl font-bold" id="mttrAvg">0</div>
+                        <p class="text-sm text-slate-500">Tiempo promedio de reparación basado en horas reales trabajadas.</p>
+                    </div>
+                </div>
+                <div class="mt-6 grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <div class="bg-white rounded-xl shadow p-4">
+                        <h3 class="font-semibold mb-2">⏱️ MTBF por máquina (horas)</h3>
+                        <div class="overflow-auto max-h-[50vh] border rounded-lg">
+                            <table class="min-w-full text-sm">
+                                <thead class="bg-slate-50">
+                                    <tr>
+                                        <th class="text-left px-2 py-1">Máquina</th>
+                                        <th class="text-left px-2 py-1">MTBF (h)</th>
+                                        <th class="text-left px-2 py-1">Eventos</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="mtbfTbody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <div class="bg-white rounded-xl shadow p-4">
+                        <h3 class="font-semibold mb-2">Notas</h3>
+                        <ul class="list-disc pl-6 text-sm text-slate-600">
+                            <li>MTTR = promedio de horas reales trabajadas registradas en cada orden correctiva.</li>
+                            <li>MTBF = promedio del tiempo entre fallas correctivas consecutivas por máquina.</li>
+                            <li>Datos locales: al borrar caché del navegador se pierden.</li>
+                        </ul>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Sección de Usuarios -->
+            <section id="users" class="hidden">
+                <div class="flex items-center justify-between mb-4">
+                    <h2 class="text-2xl font-bold">👥 Administración de Usuarios</h2>
+                    <button class="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700" onclick="openUserModal()">+ Nuevo Usuario</button>
+                </div>
+                
+                <div class="bg-white rounded-xl shadow overflow-hidden">
+                    <div class="overflow-x-auto">
+                        <table class="min-w-full">
+                            <thead class="bg-slate-100 text-sm">
+                                <tr>
+                                    <th class="text-left px-4 py-2">Usuario</th>
+                                    <th class="text-left px-4 py-2">Nombre</th>
+                                    <th class="text-left px-4 py-2">Rol</th>
+                                    <th class="text-left px-4 py-2">Acciones</th>
+                                </tr>
+                            </thead>
+                        </table>
+                    </div>
+                    <div class="overflow-auto max-h-[60vh]">
+                        <table class="min-w-full">
+                            <tbody id="usersTbody" class="divide-y"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- Modales -->
+    <div id="orderModal" class="modal">
+        <div class="modal-content">
+            <h3 class="text-xl font-bold mb-4" id="orderModalTitle">Nueva Orden</h3>
+            <form id="orderForm" onsubmit="event.preventDefault(); saveOrder();">
+                <input type="hidden" id="orderId">
+                <div class="grid grid-cols-1 gap-4">
+                    <div>
+                        <label class="block text-sm font-semibold mb-1">Máquina</label>
+                        <select id="orderMachineId" class="w-full border rounded-lg p-2" required>
+                            <option value="">Seleccionar máquina</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-semibold mb-1">Tipo</label>
+                        <select id="orderType" class="w-full border rounded-lg p-2" required>
+                            <option value="">Seleccionar tipo</option>
+                            <option>Preventivo</option>
+                            <option>Correctivo</option>
+                            <option>Predictivo</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-semibold mb-1">Técnico</label>
+                        <input type="text" id="orderTech" class="w-full border rounded-lg p-2" required>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-semibold mb-1">Descripción</label>
+                        <textarea id="orderDesc" class="w-full border rounded-lg p-2" rows="3" required></textarea>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-semibold mb-1">Estado</label>
+                        <select id="orderStatus" class="w-full border rounded-lg p-2" required>
+                            <option>Pendiente</option>
+                            <option>En Proceso</option>
+                            <option>Finalizada</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-semibold mb-1">Fecha de creación</label>
+                        <input type="datetime-local" id="orderCreatedAt" class="w-full border rounded-lg p-2" required>
+                    </div>
+                    <div id="completedAtContainer" class="hidden">
+                        <label class="block text-sm font-semibold mb-1">Fecha de finalización</label>
+                        <input type="datetime-local" id="orderCompletedAt" class="w-full border rounded-lg p-2">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-semibold mb-1">Tiempo dedicado</label>
+                        <div class="time-inputs">
+                            <div>
+                                <label class="block text-xs text-slate-500 mb-1">Días</label>
+                                <input type="number" id="orderDays" min="0" class="w-full border rounded-lg p-2" value="0">
+                            </div>
+                            <div>
+                                <label class="block text-xs text-slate-500 mb-1">Horas</label>
+                                <input type="number" id="orderHours" min="0" step="0.5" class="w-full border rounded-lg p-2" value="0">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="flex justify-end mt-6 space-x-2">
+                    <button type="button" class="px-4 py-2 border rounded-lg" onclick="closeModal('orderModal')">Cancelar</button>
+                    <button type="submit" class="px-4 py-2 bg-blue-600 text-white rounded-lg">Guardar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div id="machineModal" class="modal">
+        <div class="modal-content">
+            <h3 class="text-xl font-bold mb-4" id="machineModalTitle">Nueva Máquina</h3>
+            <form id="machineForm" onsubmit="event.preventDefault(); saveMachine();">
+                <input type="hidden" id="machineId">
+                <div class="grid grid-cols-1 gap-4">
+                    <div>
+                        <label class="block text-sm font-semibold mb-1">ID de Máquina</label>
+                        <input type="text" id="machineIdInput" class="w-full border rounded-lg p-2" required>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-semibold mb-1">Nombre</label>
+                        <input type="text" id="machineName" class="w-full border rounded-lg p-2">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-semibold mb-1">Modelo</label>
+                        <input type="text" id="machineModel" class="w-full border rounded-lg p-2">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-semibold mb-1">Ubicación</label>
+                        <input type="text" id="machineLocation" class="w-full border rounded-lg p-2">
+                    </div>
+                </div>
+                <div class="flex justify-end mt-6 space-x-2">
+                    <button type="button" class="px-4 py-2 border rounded-lg" onclick="closeModal('machineModal')">Cancelar</button>
+                    <button type="submit" class="px-4 py-2 bg-blue-600 text-white rounded-lg">Guardar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div id="userModal" class="modal">
+        <div class="modal-content">
+            <h3 class="text-xl font-bold mb-4" id="userModalTitle">Nuevo Usuario</h3>
+            <form id="userForm" onsubmit="event.preventDefault(); saveUser();">
+                <input type="hidden" id="userId">
+                <div class="grid grid-cols-1 gap-4">
+                    <div>
+                        <label class="block text-sm font-semibold mb-1">Nombre de usuario</label>
+                        <input type="text" id="userUsername" class="w-full border rounded-lg p-2" required>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-semibold mb-1">Nombre completo</label>
+                        <input type="text" id="userFullname" class="w-full border rounded-lg p-2" required>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-semibold mb-1">Contraseña</label>
+                        <input type="password" id="userPassword" class="w-full border rounded-lg p-2" required>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-semibold mb-1">Rol</label>
+                        <select id="userRole" class="w-full border rounded-lg p-2" required>
+                            <option value="user">Usuario</option>
+                            <option value="admin">Administrador</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="flex justify-end mt-6 space-x-2">
+                    <button type="button" class="px-4 py-2 border rounded-lg" onclick="closeModal('userModal')">Cancelar</button>
+                    <button type="submit" class="px-4 py-2 bg-blue-600 text-white rounded-lg">Guardar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Panel de depuración -->
+    <div class="debug-panel" id="debugPanel">
+        <div class="container mx-auto flex justify-between items-center">
+            <span class="font-semibold">Herramientas de desarrollo</span>
+            <div class="space-x-2">
+                <button class="px-3 py-1 bg-red-500 text-white rounded" onclick="clearAllData()">
+                    Limpiar datos
+                </button>
+                <button class="px-3 py-1 bg-blue-500 text-white rounded" onclick="showLocalStorage()">
+                    Ver datos
+                </button>
+                <button class="px-3 py-1 bg-gray-500 text-white rounded" onclick="hideDebugPanel()">
+                    Cerrar
+                </button>
+            </div>
+        </div>
+        <div id="debugInfo" class="mt-2 text-sm overflow-auto max-h-40 hidden"></div>
+    </div>
+
+    <!-- Cargar MSAL desde CDN -->
+    <script src="https://alcdn.msauth.net/browser/2.24.0/js/msal-browser.min.js"></script>
+
+    <script>
+        // ===== Configuración de MSAL =====
+        // NOTA: Reemplaza "TU_CLIENT_ID" con el ID real de tu aplicación de Azure AD
+        const msalConfig = {
+            auth: {
+                clientId: "TU_CLIENT_ID", 
+                authority: "https://login.microsoftonline.com/common",
+                redirectUri: window.location.origin,
+            },
+            cache: {
+                cacheLocation: "sessionStorage",
+                storeAuthStateInCookie: false
+            }
+        };
+
+        let msalInstance = null;
+
+        // ===== Estado (localStorage) =====
+        const store = {
+            load() {
+                this.machines = JSON.parse(localStorage.getItem('cmms_machines') || '[]');
+                this.orders = JSON.parse(localStorage.getItem('cmms_orders') || '[]');
+                this.users = JSON.parse(localStorage.getItem('cmms_users') || '[]');
+                this.counter = Number(localStorage.getItem('cmms_counter') || '1');
+                this.userCounter = Number(localStorage.getItem('cmms_user_counter') || '1');
+                this.currentUser = JSON.parse(localStorage.getItem('cmms_current_user') || 'null');
+                this.microsoftAuth = JSON.parse(localStorage.getItem('cmms_microsoft_auth') || '{"authenticated": false}');
+            },
+            save() {
+                localStorage.setItem('cmms_machines', JSON.stringify(this.machines));
+                localStorage.setItem('cmms_orders', JSON.stringify(this.orders));
+                localStorage.setItem('cmms_users', JSON.stringify(this.users));
+                localStorage.setItem('cmms_counter', String(this.counter));
+                localStorage.setItem('cmms_user_counter', String(this.userCounter));
+                localStorage.setItem('cmms_current_user', JSON.stringify(this.currentUser));
+                localStorage.setItem('cmms_microsoft_auth', JSON.stringify(this.microsoftAuth));
+            },
+            machines: [],
+            orders: [],
+            users: [],
+            counter: 1,
+            userCounter: 1,
+            currentUser: null,
+            microsoftAuth: { authenticated: false }
+        };
+
+        // ===== Funciones de autenticación con Microsoft =====
+        async function loginWithMicrosoft() {
+            try {
+                if (!msalInstance) {
+                    msalInstance = new msal.PublicClientApplication(msalConfig);
+                    await msalInstance.initialize();
+                }
+
+                const loginRequest = {
+                    scopes: ["User.Read"],
+                    prompt: "select_account"
+                };
+
+                const loginResponse = await msalInstance.loginPopup(loginRequest);
+                console.log("Login exitoso", loginResponse);
+                
+                // Obtener información del usuario
+                const graphResponse = await fetch("https://graph.microsoft.com/v1.0/me", {
+                    headers: {
+                        "Authorization": `Bearer ${loginResponse.accessToken}`
+                    }
+                });
+                
+                if (graphResponse.ok) {
+                    const userData = await graphResponse.json();
+                    
+                    // Guardar información de autenticación
+                    store.microsoftAuth = {
+                        authenticated: true,
+                        userId: userData.id,
+                        userEmail: userData.userPrincipalName,
+                        userName: userData.displayName,
+                        loginTime: new Date().toISOString()
+                    };
+                    
+                    store.save();
+                    updateMicrosoftUI();
+                    
+                    // Buscar o crear usuario en el sistema local
+                    let user = store.users.find(u => u.microsoftId === userData.id);
+                    if (!user) {
+                        user = {
+                            id: store.userCounter++,
+                            username: userData.userPrincipalName,
+                            fullname: userData.displayName,
+                            microsoftId: userData.id,
+                            role: 'user' // Rol por defecto
+                        };
+                        store.users.push(user);
+                        store.save();
+                    }
+                    
+                    // Iniciar sesión en la aplicación
+                    store.currentUser = user;
+                    store.save();
+                    
+                    document.getElementById('login').classList.add('hidden');
+                    document.getElementById('sidebar').classList.remove('hidden');
+                    
+                    // Mostrar botón de administración de usuarios solo para administradores
+                    if (user.role === 'admin') {
+                        document.getElementById('adminUsersBtn').classList.remove('hidden');
+                    }
+                    
+                    // Cargar datos iniciales
+                    renderOrdersFilters();
+                    go('orders');
+                    
+                } else {
+                    throw new Error('Error al obtener información del usuario');
+                }
+            } catch (error) {
+                console.error("Error en login con Microsoft", error);
+                alert("Error al autenticar con Microsoft. ¿Configuraste correctamente tu Client ID?");
+            }
+        }
+
+        async function logoutMicrosoft() {
+            try {
+                if (msalInstance) {
+                    // Cerrar sesión de MSAL
+                    await msalInstance.logout();
+                }
+                
+                // Limpiar datos de autenticación
+                store.microsoftAuth = { authenticated: false };
+                store.save();
+                
+                updateMicrosoftUI();
+                alert("Sesión de Microsoft cerrada correctamente");
+            } catch (error) {
+                console.error("Error al cerrar sesión con Microsoft", error);
+            }
+        }
+
+        function updateMicrosoftUI() {
+            const statusElem = document.getElementById('microsoftStatus');
+            const infoElem = document.getElementById('microsoftInfo');
+            const connectBtn = document.getElementById('connectMicrosoftBtn');
+            const disconnectBtn = document.getElementById('disconnectMicrosoftBtn');
+            
+            if (store.microsoftAuth.authenticated) {
+                statusElem.innerHTML = `<p>Estado: Autenticado con Microsoft</p>`;
+                infoElem.innerHTML = `
+                    <p>Usuario: ${store.microsoftAuth.userName}</p>
+                    <p>Email: ${store.microsoftAuth.userEmail}</p>
+                    <p>Autenticado el: ${new Date(store.microsoftAuth.loginTime).toLocaleString()}</p>
+                `;
+                connectBtn.classList.add('hidden');
+                disconnectBtn.classList.remove('hidden');
+            } else {
+                statusElem.innerHTML = `<p>Estado: No autenticado</p>`;
+                infoElem.innerHTML = `
+                    <p>Usuario: No autenticado</p>
+                    <p>Email: No disponible</p>
+                    <p>Autenticado el: Nunca</p>
+                `;
+                connectBtn.classList.remove('hidden');
+                disconnectBtn.classList.add('hidden');
+            }
+        }
+
+        // ===== Funciones de la aplicación =====
+        function traditionalLogin() {
+            const username = document.getElementById('loginUser').value;
+            const password = document.getElementById('loginPassword').value;
+            
+            hideErrors();
+            
+            if (!username) {
+                showError('userError', 'Por favor, ingrese un nombre de usuario');
+                return;
+            }
+            
+            if (!password) {
+                showError('passwordError', 'Por favor, ingrese una contraseña');
+                return;
+            }
+            
+            // Buscar usuario
+            const user = store.users.find(u => u.username === username && u.passwordHash === simpleHash(password));
+            
+            if (user) {
+                store.currentUser = user;
+                store.save();
+                
+                document.getElementById('login').classList.add('hidden');
+                document.getElementById('sidebar').classList.remove('hidden');
+                
+                // Mostrar botón de administración de usuarios solo para administradores
+                if (user.role === 'admin') {
+                    document.getElementById('adminUsersBtn').classList.remove('hidden');
+                }
+                
+                // Cargar datos iniciales
+                renderOrdersFilters();
+                go('orders');
+            } else {
+                showError('passwordError', 'Usuario o contraseña incorrectos');
+            }
+        }
+
+        function logout() {
+            // Cerrar sesión de Microsoft si está autenticado
+            if (store.microsoftAuth.authenticated) {
+                logoutMicrosoft();
+            }
+            
+            store.currentUser = null;
+            store.save();
+            location.reload();
+        }
+
+        function go(section){
+            for(const id of ['orders','machines','kpis','users','microsoft']){
+                document.getElementById(id).classList.add('hidden');
+            }
+            document.getElementById(section).classList.remove('hidden');
+            
+            if(section==='orders') {
+                renderOrders();
+            }
+            if(section==='machines') {
+                renderMachines();
+            }
+            if(section==='kpis') {
+                renderKPIs();
+            }
+            if(section==='users') {
+                renderUsers();
+            }
+            if(section==='microsoft') {
+                updateMicrosoftUI();
+            }
+        }
+
+        // ===== Funciones para órdenes =====
+        function renderOrdersFilters() {
+            const filterMachine = document.getElementById('filterMachine');
+            const orderMachineId = document.getElementById('orderMachineId');
+            
+            filterMachine.innerHTML = '<option value="Todos">Máquina: Todas</option>';
+            orderMachineId.innerHTML = '<option value="">Seleccionar máquina</option>';
+            
+            store.machines.forEach(m => {
+                filterMachine.innerHTML += `<option value="${m.id}">${m.id} — ${m.name || ''}</option>`;
+                orderMachineId.innerHTML += `<option value="${m.id}">${m.id} — ${m.name || ''}</option>`;
+            });
+        }
+
+        function renderOrders() {
+            const tbody = document.getElementById('ordersTbody');
+            tbody.innerHTML = '';
+            
+            const statusFilter = document.getElementById('filterStatus').value;
+            const typeFilter = document.getElementById('filterType').value;
+            const machineFilter = document.getElementById('filterMachine').value;
+            const searchFilter = document.getElementById('filterSearch').value.toLowerCase();
+            
+            const filteredOrders = store.orders.filter(order => {
+                const matchesStatus = statusFilter === 'Todos' || order.status === statusFilter;
+                const matchesType = typeFilter === 'Todos' || order.type === typeFilter;
+                const matchesMachine = machineFilter === 'Todos' || order.machineId === machineFilter;
+                const matchesSearch = searchFilter === '' || 
+                                    order.desc.toLowerCase().includes(searchFilter) || 
+                                    order.tech.toLowerCase().includes(searchFilter);
+                
+                return matchesStatus && matchesType && matchesMachine && matchesSearch;
+            });
+            
+            filteredOrders.forEach(order => {
+                const machine = store.machines.find(m => m.id === order.machineId) || {};
+                const statusColor = order.status === 'Pendiente' ? 'text-yellow-600' : 
+                                  order.status === 'En Proceso' ? 'text-blue-600' : 'text-green-600';
+                
+                // Calcular tiempo total en horas
+                const totalHours = (order.days || 0) * 24 + (order.hours || 0);
+                
+                tbody.innerHTML += `
+                    <tr class="hover:bg-slate-50">
+                        <td class="px-4 py-2">${String(order.id).padStart(3, '0')}</td>
+                        <td class="px-4 py-2">${formatDateTime(order.createdAt)}</td>
+                        <td class="px-4 py-2">${order.completedAt ? formatDateTime(order.completedAt) : 'N/A'}</td>
+                        <td class="px-4 py-2">${order.machineId} ${machine.name ? '— ' + machine.name : ''}</td>
+                        <td class="px-4 py-2">${order.tech}</td>
+                        <td class="px-4 py-2 font-semibold ${statusColor}">${order.status}</td>
+                        <td class="px-4 py-2">${order.days || 0}d ${order.hours || 0}h (${totalHours.toFixed(1)}h)</td>
+                        <td class="px-4 py-2">
+                            <button class="text-blue-600 hover:underline mr-2" onclick="editOrder(${order.id})">Editar</button>
+                            <button class="text-red-600 hover:underline" onclick="deleteOrder(${order.id})">Eliminar</button>
+                        </td>
+                    </tr>
+                `;
+            });
+        }
+
+        function openOrderModal(orderId = null) {
+            const title = document.getElementById('orderModalTitle');
+            const completedAtContainer = document.getElementById('completedAtContainer');
+            
+            if (orderId) {
+                // Modo edición
+                title.textContent = 'Editar Orden';
+                const order = store.orders.find(o => o.id === orderId);
+                
+                if (order) {
+                    document.getElementById('orderId').value = order.id;
+                    document.getElementById('orderMachineId').value = order.machineId;
+                    document.getElementById('orderType').value = order.type;
+                    document.getElementById('orderTech').value = order.tech;
+                    document.getElementById('orderDesc').value = order.desc;
+                    document.getElementById('orderStatus').value = order.status;
+                    document.getElementById('orderCreatedAt').value = formatDateTimeForInput(order.createdAt);
+                    document.getElementById('orderDays').value = order.days || 0;
+                    document.getElementById('orderHours').value = order.hours || 0;
+                    
+                    // Mostrar campo de fecha de finalización si la orden está finalizada
+                    if (order.status === 'Finalizada') {
+                        completedAtContainer.classList.remove('hidden');
+                        document.getElementById('orderCompletedAt').value = order.completedAt ? formatDateTimeForInput(order.completedAt) : '';
+                    } else {
+                        completedAtContainer.classList.add('hidden');
+                    }
+                }
+            } else {
+                // Modo nueva orden
+                title.textContent = 'Nueva Orden';
+                document.getElementById('orderForm').reset();
+                document.getElementById('orderId').value = '';
+                document.getElementById('orderCreatedAt').value = new Date().toISOString().slice(0, 16);
+                document.getElementById('orderDays').value = 0;
+                document.getElementById('orderHours').value = 0;
+                completedAtContainer.classList.add('hidden');
+            }
+            
+            // Mostrar/ocultar campo de finalización según estado
+            document.getElementById('orderStatus').addEventListener('change', function() {
+                if (this.value === 'Finalizada') {
+                    completedAtContainer.classList.remove('hidden');
+                } else {
+                    completedAtContainer.classList.add('hidden');
+                }
+            });
+            
+            document.getElementById('orderModal').style.display = 'flex';
+        }
+
+        function saveOrder() {
+            const orderId = document.getElementById('orderId').value;
+            const machineId = document.getElementById('orderMachineId').value;
+            const type = document.getElementById('orderType').value;
+            const tech = document.getElementById('orderTech').value;
+            const desc = document.getElementById('orderDesc').value;
+            const status = document.getElementById('orderStatus').value;
+            const createdAt = document.getElementById('orderCreatedAt').value;
+            const completedAt = status === 'Finalizada' ? document.getElementById('orderCompletedAt').value || new Date().toISOString().slice(0, 16) : null;
+            const days = parseInt(document.getElementById('orderDays').value) || 0;
+            const hours = parseFloat(document.getElementById('orderHours').value) || 0;
+            
+            if (orderId) {
+                // Editar orden existente
+                const index = store.orders.findIndex(o => o.id === parseInt(orderId));
+                if (index !== -1) {
+                    store.orders[index] = {
+                        ...store.orders[index],
+                        machineId,
+                        type,
+                        tech,
+                        desc,
+                        status,
+                        createdAt,
+                        completedAt: status === 'Finalizada' ? completedAt : null,
+                        days,
+                        hours
+                    };
+                }
+            } else {
+                // Crear nueva orden
+                const newOrder = {
+                    id: store.counter++,
+                    machineId,
+                    type,
+                    tech,
+                    desc,
+                    status,
+                    createdAt,
+                    completedAt: status === 'Finalizada' ? completedAt : null,
+                    days,
+                    hours
+                };
+                store.orders.push(newOrder);
+            }
+            
+            store.save();
+            document.getElementById('orderModal').style.display = 'none';
+            renderOrders();
+        }
+
+        function editOrder(orderId) {
+            openOrderModal(orderId);
+        }
+
+        function deleteOrder(orderId) {
+            if (confirm('¿Estás seguro de que quieres eliminar esta orden?')) {
+                const index = store.orders.findIndex(o => o.id === orderId);
+                if (index !== -1) {
+                    store.orders.splice(index, 1);
+                    store.save();
+                    renderOrders();
+                }
+            }
+        }
+
+        // ===== Funciones para máquinas =====
+        function renderMachines() {
+            const tbody = document.getElementById('machinesTbody');
+            tbody.innerHTML = '';
+            
+            store.machines.forEach(machine => {
+                const ordersCount = store.orders.filter(order => order.machineId === machine.id).length;
+                
+                tbody.innerHTML += `
+                    <tr class="hover:bg-slate-50">
+                        <td class="px-4 py-2">${machine.id}</td>
+                        <td class="px-4 py-2">${machine.name || ''}</td>
+                        <td class="px-4 py-2">${machine.model || ''}</td>
+                        <td class="px-4 py-2">${machine.location || ''}</td>
+                        <td class="px-4 py-2">${ordersCount}</td>
+                        <td class="px-4 py-2">
+                            <button class="text-blue-600 hover:underline mr-2" onclick="editMachine('${machine.id}')">Editar</button>
+                            <button class="text-red-600 hover:underline" onclick="deleteMachine('${machine.id}')">Eliminar</button>
+                        </td>
+                    </tr>
+                `;
+            });
+        }
+
+        function openMachineModal(machineId = null) {
+            const title = document.getElementById('machineModalTitle');
+            
+            if (machineId) {
+                // Modo edición
+                title.textContent = 'Editar Máquina';
+                const machine = store.machines.find(m => m.id === machineId);
+                
+                if (machine) {
+                    document.getElementById('machineId').value = machine.id;
+                    document.getElementById('machineIdInput').value = machine.id;
+                    document.getElementById('machineName').value = machine.name || '';
+                    document.getElementById('machineModel').value = machine.model || '';
+                    document.getElementById('machineLocation').value = machine.location || '';
+                }
+            } else {
+                // Modo nueva máquina
+                title.textContent = 'Nueva Máquina';
+                document.getElementById('machineForm').reset();
+                document.getElementById('machineId').value = '';
+            }
+            
+            document.getElementById('machineModal').style.display = 'flex';
+        }
+
+        function saveMachine() {
+            const oldId = document.getElementById('machineId').value;
+            const newId = document.getElementById('machineIdInput').value;
+            const name = document.getElementById('machineName').value;
+            const model = document.getElementById('machineModel').value;
+            const location = document.getElementById('machineLocation').value;
+            
+            if (oldId) {
+                // Editar máquina existente
+                const index = store.machines.findIndex(m => m.id === oldId);
+                if (index !== -1) {
+                    // Si cambió el ID, actualizar referencias en órdenes
+                    if (oldId !== newId) {
+                        store.orders.forEach(order => {
+                            if (order.machineId === oldId) {
+                                order.machineId = newId;
+                            }
+                        });
+                    }
+                    
+                    store.machines[index] = {
+                        id: newId,
+                        name,
+                        model,
+                        location
+                    };
+                }
+            } else {
+                // Crear nueva máquina
+                // Verificar si ya existe una máquina con ese ID
+                if (store.machines.some(m => m.id === newId)) {
+                    alert('Ya existe una máquina con ese ID');
+                    return;
+                }
+                
+                const newMachine = {
+                    id: newId,
+                    name,
+                    model,
+                    location
+                };
+                store.machines.push(newMachine);
+            }
+            
+            store.save();
+            document.getElementById('machineModal').style.display = 'none';
+            renderMachines();
+            renderOrdersFilters(); // Actualizar filtros y selectores
+        }
+
+        function editMachine(machineId) {
+            openMachineModal(machineId);
+        }
+
+        function deleteMachine(machineId) {
+            // Verificar si hay órdenes asociadas a esta máquina
+            const ordersCount = store.orders.filter(order => order.machineId === machineId).length;
+            
+            if (ordersCount > 0) {
+                alert(`No se puede eliminar esta máquina porque tiene ${ordersCount} orden(es) asociada(s).`);
+                return;
+            }
+            
+            if (confirm('¿Estás seguro de que quieres eliminar esta máquina?')) {
+                const index = store.machines.findIndex(m => m.id === machineId);
+                if (index !== -1) {
+                    store.machines.splice(index, 1);
+                    store.save();
+                    renderMachines();
+                    renderOrdersFilters(); // Actualizar filtros y selectores
+                }
+            }
+        }
+
+        // ===== Funciones para KPIs =====
+        function renderKPIs() {
+            // Conteo por tipo
+            const typeCounts = { Preventivo: 0, Correctivo: 0, Predictivo: 0 };
+            store.orders.forEach(order => {
+                if (typeCounts.hasOwnProperty(order.type)) {
+                    typeCounts[order.type]++;
+                }
+            });
+            
+            // Conteo por técnico
+            const techCounts = {};
+            store.orders.forEach(order => {
+                techCounts[order.tech] = (techCounts[order.tech] || 0) + 1;
+            });
+            
+            // MTTR (Mean Time To Repair) - basado en horas reales trabajadas
+            const correctivaOrders = store.orders.filter(order => order.type === 'Correctivo' && order.status === 'Finalizada');
+            const totalHours = correctivaOrders.reduce((sum, order) => {
+                const orderHours = (order.days || 0) * 24 + (order.hours || 0);
+                return sum + orderHours;
+            }, 0);
+            
+            const mttr = correctivaOrders.length > 0 ? (totalHours / correctivaOrders.length).toFixed(2) : '0.00';
+            document.getElementById('mttrAvg').textContent = mttr;
+            
+            // Renderizar gráficos
+            renderChart('chartByType', Object.keys(typeCounts), Object.values(typeCounts), 'Órdenes por tipo');
+            renderChart('chartByTech', Object.keys(techCounts), Object.values(techCounts), 'Órdenes por técnico');
+            
+            // MTBF (Mean Time Between Failures)
+            renderMTBF();
+        }
+
+        function renderChart(canvasId, labels, data, label) {
+            const ctx = document.getElementById(canvasId).getContext('2d');
+            
+            // Destruir gráfico existente si hay uno
+            if (window[canvasId + 'Chart']) {
+                window[canvasId + 'Chart'].destroy();
+            }
+            
+            window[canvasId + 'Chart'] = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: label,
+                        data: data,
+                        backgroundColor: [
+                            'rgba(54, 162, 235, 0.5)',
+                            'rgba(255, 99, 132, 0.5)',
+                            'rgba(75, 192, 192, 0.5)',
+                            'rgba(255, 159, 64, 0.5)',
+                            'rgba(153, 102, 255, 0.5)'
+                        ],
+                        borderColor: [
+                            'rgba(54, 162, 235, 1)',
+                            'rgba(255, 99, 132, 1)',
+                            'rgba(75, 192, 192, 1)',
+                            'rgba(255, 159, 64, 1)',
+                            'rgba(153, 102, 255, 1)'
+                        ],
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    scales: {
+                        y: {
+                            beginAtZero: true
+                        }
+                    }
+                }
+            });
+        }
+
+        function renderMTBF() {
+            const tbody = document.getElementById('mtbfTbody');
+            tbody.innerHTML = '';
+            
+            // Para cada máquina, calcular MTBF si tiene órdenes correctivas finalizadas
+            store.machines.forEach(machine => {
+                const machineOrders = store.orders
+                    .filter(order => order.machineId === machine.id && order.type === 'Correctivo' && order.status === 'Finalizada')
+                    .sort((a, b) => new Date(a.completedAt || a.createdAt) - new Date(b.completedAt || b.createdAt));
+                
+                if (machineOrders.length > 1) {
+                    // Calcular diferencias entre fechas de finalización de fallas
+                    let totalHours = 0;
+                    for (let i = 1; i < machineOrders.length; i++) {
+                        const prevDate = new Date(machineOrders[i-1].completedAt || machineOrders[i-1].createdAt);
+                        const currDate = new Date(machineOrders[i].completedAt || machineOrders[i].createdAt);
+                        const hoursDiff = Math.abs(currDate - prevDate) / 36e5; // Convertir ms a horas
+                        totalHours += hoursDiff;
+                    }
+                    
+                    const mtbf = (totalHours / (machineOrders.length - 1)).toFixed(1);
+                    
+                    tbody.innerHTML += `
+                        <tr>
+                            <td class="px-2 py-1">${machine.id} ${machine.name ? '— ' + machine.name : ''}</td>
+                            <td class="px-2 py-1">${mtbf}</td>
+                            <td class="px-2 py-1">${machineOrders.length}</td>
+                        </tr>
+                    `;
+                }
+            });
+        }
+
+        // ===== Funciones para usuarios =====
+        function renderUsers() {
+            const tbody = document.getElementById('usersTbody');
+            tbody.innerHTML = '';
+            
+            // No permitir que usuarios no admin vean esta sección
+            if (store.currentUser.role !== 'admin') {
+                tbody.innerHTML = '<tr><td colspan="4" class="px-4 py-2 text-center">No tienes permisos para ver esta sección</td></tr>';
+                return;
+            }
+            
+            store.users.forEach(user => {
+                // No permitir editar el usuario actualmente conectado
+                const isCurrentUser = store.currentUser && user.id === store.currentUser.id;
+                
+                tbody.innerHTML += `
+                    <tr class="hover:bg-slate-50">
+                        <td class="px-4 py-2">${user.username}</td>
+                        <td class="px-4 py-2">${user.fullname}</td>
+                        <td class="px-4 py-2">${user.role === 'admin' ? 'Administrador' : 'Usuario'}</td>
+                        <td class="px-4 py-2">
+                            ${!isCurrentUser ? `<button class="text-blue-600 hover:underline mr-2" onclick="editUser(${user.id})">Editar</button>
+                            <button class="text-red-600 hover:underline" onclick="deleteUser(${user.id})">Eliminar</button>` : 
+                            '<span class="text-slate-400">Usuario actual</span>'}
+                        </td>
+                    </tr>
+                `;
+            });
+        }
+
+        function openUserModal(userId = null) {
+            // Solo administradores pueden gestionar usuarios
+            if (store.currentUser.role !== 'admin') {
+                alert('Solo los administradores pueden gestionar usuarios');
+                return;
+            }
+            
+            const title = document.getElementById('userModalTitle');
+            
+            if (userId) {
+                // Modo edición
+                title.textContent = 'Editar Usuario';
+                const user = store.users.find(u => u.id === userId);
+                
+                if (user) {
+                    document.getElementById('userId').value = user.id;
+                    document.getElementById('userUsername').value = user.username;
+                    document.getElementById('userFullname').value = user.fullname;
+                    document.getElementById('userPassword').value = '';
+                    document.getElementById('userRole').value = user.role;
+                }
+            } else {
+                // Modo nuevo usuario
+                title.textContent = 'Nuevo Usuario';
+                document.getElementById('userForm').reset();
+                document.getElementById('userId').value = '';
+            }
+            
+            document.getElementById('userModal').style.display = 'flex';
+        }
+
+        function saveUser() {
+            const userId = document.getElementById('userId').value;
+            const username = document.getElementById('userUsername').value;
+            const fullname = document.getElementById('userFullname').value;
+            const password = document.getElementById('userPassword').value;
+            const role = document.getElementById('userRole').value;
+            
+            if (userId) {
+                // Editar usuario existente
+                const index = store.users.findIndex(u => u.id === parseInt(userId));
+                if (index !== -1) {
+                    const updatedUser = {
+                        ...store.users[index],
+                        username,
+                        fullname,
+                        role
+                    };
+                    
+                    // Si se proporcionó una nueva contraseña, actualizarla
+                    if (password) {
+                        updatedUser.passwordHash = simpleHash(password);
+                    }
+                    
+                    store.users[index] = updatedUser;
+                }
+            } else {
+                // Crear nuevo usuario
+                // Verificar si ya existe un usuario con ese nombre
+                if (store.users.some(u => u.username === username)) {
+                    alert('Ya existe un usuario con ese nombre');
+                    return;
+                }
+                
+                const newUser = {
+                    id: store.userCounter++,
+                    username,
+                    fullname,
+                    passwordHash: simpleHash(password),
+                    role
+                };
+                store.users.push(newUser);
+            }
+            
+            store.save();
+            document.getElementById('userModal').style.display = 'none';
+            renderUsers();
+        }
+
+        function editUser(userId) {
+            openUserModal(userId);
+        }
+
+        function deleteUser(userId) {
+            if (confirm('¿Estás seguro de que quieres eliminar este usuario?')) {
+                const index = store.users.findIndex(u => u.id === userId);
+                if (index !== -1) {
+                    store.users.splice(index, 1);
+                    store.save();
+                    renderUsers();
+                }
+            }
+        }
+
+        // ===== Funciones de utilidad para fechas y horas =====
+        function formatDateTime(dateTimeString) {
+            if (!dateTimeString) return 'N/A';
+            
+            const date = new Date(dateTimeString);
+            return date.toLocaleDateString('es-ES') + ' ' + date.toLocaleTimeString('es-ES', {hour: '2-digit', minute:'2-digit'});
+        }
+
+        function formatDateTimeForInput(dateTimeString) {
+            if (!dateTimeString) return '';
+            
+            const date = new Date(dateTimeString);
+            const offset = date.getTimezoneOffset() * 60000;
+            const localISOTime = new Date(date - offset).toISOString().slice(0, 16);
+            return localISOTime;
+        }
+
+        // ===== Otras funciones de utilidad =====
+        function simpleHash(str) {
+            let hash = 0;
+            if (str.length === 0) return hash;
+            for (let i = 0; i < str.length; i++) {
+                const char = str.charCodeAt(i);
+                hash = ((hash << 5) - hash) + char;
+                hash = hash & hash;
+            }
+            return hash.toString();
+        }
+
+        function togglePassword(inputId) {
+            const input = document.getElementById(inputId);
+            if (input.type === 'password') {
+                input.type = 'text';
+            } else {
+                input.type = 'password';
+            }
+        }
+
+        function showError(elementId, message) {
+            const element = document.getElementById(elementId);
+            element.textContent = message;
+            element.style.display = 'block';
+        }
+
+        function hideErrors() {
+            document.querySelectorAll('.error-message').forEach(el => {
+                el.style.display = 'none';
+            });
+        }
+
+        function closeModal(modalId) {
+            document.getElementById(modalId).style.display = 'none';
+        }
+
+        function resetApplication() {
+            if (confirm('¿Restablecer la aplicación a sus valores iniciales? Se perderán todos los datos actuales.')) {
+                localStorage.clear();
+                
+                // Volver a crear usuario admin por defecto
+                localStorage.setItem('cmms_users', JSON.stringify([{
+                    id: 1,
+                    username: 'admin',
+                    passwordHash: simpleHash('admin123'),
+                    fullname: 'Administrador',
+                    role: 'admin'
+                }]));
+                
+                localStorage.setItem('cmms_user_counter', '2');
+                
+                // Agregar datos de ejemplo con los nuevos campos
+                const now = new Date();
+                const completedDate1 = new Date(now);
+                completedDate1.setDate(now.getDate() - 5);
+                const completedDate2 = new Date(now);
+                completedDate2.setDate(now.getDate() - 2);
+                
+                localStorage.setItem('cmms_machines', JSON.stringify([
+                    { id: 'CNC-01', name: 'Centro de maquinado', model: 'HAAS VF-2', location: 'Línea A' },
+                    { id: 'TORNO-05', name: 'Torno CNC', model: 'Mazak QT', location: 'Línea B' },
+                    { id: 'PRENSA-02', name: 'Prensa hidráulica', model: 'Dake', location: 'Línea C' }
+                ]));
+                
+                localStorage.setItem('cmms_orders', JSON.stringify([
+                    { 
+                        id: 1, 
+                        createdAt: new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 16),
+                        completedAt: completedDate1.toISOString().slice(0, 16),
+                        machineId: 'CNC-01', 
+                        type: 'Correctivo', 
+                        tech: 'Juan Pérez', 
+                        desc: 'Sensor X fallando', 
+                        status: 'Finalizada', 
+                        days: 1,
+                        hours: 2.5
+                    },
+                    { 
+                        id: 2, 
+                        createdAt: new Date(now.getTime() - 4 * 24 * 60 * 60 * 1000).toISOString().slice(0, 16),
+                        completedAt: completedDate2.toISOString().slice(0, 16),
+                        machineId: 'TORNO-05', 
+                        type: 'Preventivo', 
+                        tech: 'Ana García', 
+                        desc: 'Lubricación y limpieza', 
+                        status: 'Finalizada', 
+                        days: 0,
+                        hours: 1.5
+                    },
+                    { 
+                        id: 3, 
+                        createdAt: new Date(now.getTime() - 2 * 24 * 60 * 60 * 1000).toISOString().slice(0, 16),
+                        machineId: 'PRENSA-02', 
+                        type: 'Correctivo', 
+                        tech: 'Luis Martínez', 
+                        desc: 'Fuga de aceite', 
+                        status: 'En Proceso', 
+                        days: 0,
+                        hours: 1
+                    },
+                    { 
+                        id: 4, 
+                        createdAt: new Date().toISOString().slice(0, 16),
+                        machineId: 'CNC-01', 
+                        type: 'Predictivo', 
+                        tech: 'Juan Pérez', 
+                        desc: 'Análisis de vibraciones', 
+                        status: 'Pendiente', 
+                        days: 0,
+                        hours: 0
+                    }
+                ]));
+                
+                localStorage.setItem('cmms_counter', '5');
+                
+                alert('Aplicación restablecida. Use admin/admin123 para iniciar sesión.');
+                location.reload();
+            }
+        }
+
+        function showDebugPanel() {
+            document.getElementById('debugPanel').style.display = 'block';
+        }
+
+        function hideDebugPanel() {
+            document.getElementById('debugPanel').style.display = 'none';
+            document.getElementById('debugInfo').classList.add('hidden');
+        }
+
+        function showLocalStorage() {
+            const debugInfo = document.getElementById('debugInfo');
+            debugInfo.innerHTML = '';
+            
+            for (let i = 0; i < localStorage.length; i++) {
+                const key = localStorage.key(i);
+                const value = localStorage.getItem(key);
+                debugInfo.innerHTML += `<div class="mb-2"><strong>${key}:</strong> ${value}</div>`;
+            }
+            
+            debugInfo.classList.remove('hidden');
+        }
+
+        function clearAllData() {
+            if (confirm('¿Estás seguro de que quieres eliminar TODOS los datos? Esta acción no se puede deshacer.')) {
+                localStorage.clear();
+                alert('Todos los datos han sido eliminados. La página se recargará.');
+                location.reload();
+            }
+        }
+
+        // ===== Inicialización =====
+        (function init(){
+            store.load();
+            
+            // Si no hay usuarios, crear usuario admin por defecto
+            if(store.users.length === 0){
+                store.users.push({
+                    id: 1,
+                    username: 'admin',
+                    passwordHash: simpleHash('admin123'),
+                    fullname: 'Administrador',
+                    role: 'admin'
+                });
+                store.userCounter = 2;
+                store.save();
+            }
+            
+            // Si no hay máquinas, agregar algunas de ejemplo
+            if(store.machines.length === 0){
+                store.machines.push(
+                    { id: 'CNC-01', name: 'Centro de maquinado', model: 'HAAS VF-2', location: 'Línea A' },
+                    { id: 'TORNO-05', name: 'Torno CNC', model: 'Mazak QT', location: 'Línea B' },
+                    { id: 'PRENSA-02', name: 'Prensa hidráulica', model: 'Dake', location: 'Línea C' }
+                );
+                store.save();
+            }
+            
+            // Si no hay órdenes, agregar algunas de ejemplo con los nuevos campos
+            if(store.orders.length === 0){
+                const now = new Date();
+                const completedDate1 = new Date(now);
+                completedDate1.setDate(now.getDate() - 5);
+                const completedDate2 = new Date(now);
+                completedDate2.setDate(now.getDate() - 2);
+                
+                store.orders.push(
+                    { 
+                        id: 1, 
+                        createdAt: new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 16),
+                        completedAt: completedDate1.toISOString().slice(0, 16),
+                        machineId: 'CNC-01', 
+                        type: 'Correctivo', 
+                        tech: 'Juan Pérez', 
+                        desc: 'Sensor X fallando', 
+                        status: 'Finalizada', 
+                        days: 1,
+                        hours: 2.5
+                    },
+                    { 
+                        id: 2, 
+                        createdAt: new Date(now.getTime() - 4 * 24 * 60 * 60 * 1000).toISOString().slice(0, 16),
+                        completedAt: completedDate2.toISOString().slice(0, 16),
+                        machineId: 'TORNO-05', 
+                        type: 'Preventivo', 
+                        tech: 'Ana García', 
+                        desc: 'Lubricación y limpieza', 
+                        status: 'Finalizada', 
+                        days: 0,
+                        hours: 1.5
+                    },
+                    { 
+                        id: 3, 
+                        createdAt: new Date(now.getTime() - 2 * 24 * 60 * 60 * 1000).toISOString().slice(0, 16),
+                        machineId: 'PRENSA-02', 
+                        type: 'Correctivo', 
+                        tech: 'Luis Martínez', 
+                        desc: 'Fuga de aceite', 
+                        status: 'En Proceso', 
+                        days: 0,
+                        hours: 1
+                    },
+                    { 
+                        id: 4, 
+                        createdAt: new Date().toISOString().slice(0, 16),
+                        machineId: 'CNC-01', 
+                        type: 'Predictivo', 
+                        tech: 'Juan Pérez', 
+                        desc: 'Análisis de vibraciones', 
+                        status: 'Pendiente', 
+                        days: 0,
+                        hours: 0
+                    }
+                );
+                store.counter = 5;
+                store.save();
+            }
+            
+            // Si hay un usuario logueado, restaurar sesión
+            if (store.currentUser) {
+                document.getElementById('login').classList.add('hidden');
+                document.getElementById('sidebar').classList.remove('hidden');
+                
+                // Mostrar botón de administración de usuarios solo para administradores
+                if (store.currentUser.role === 'admin') {
+                    document.getElementById('adminUsersBtn').classList.remove('hidden');
+                }
+                
+                // Cargar datos iniciales
+                renderOrdersFilters();
+                go('orders');
+            }
+            
+            // Actualizar UI de Microsoft
+            updateMicrosoftUI();
+        })();
+    </script>
+</body>
+</html>
